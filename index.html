@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Student Assessment Record System</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>Student Assessment Record System</h1>
+        <p class="subtitle">Manage and track student assessment records</p>
+      </header>
+
+      <!-- Assessment Entry Form -->
+      <section class="form-section">
+        <h2>Add New Assessment</h2>
+        <form id="assessmentForm">
+          <div class="form-group">
+            <label for="studentName"
+              >Student Name <span class="required">*</span></label
+            >
+            <input type="text" id="studentName" name="studentName" required />
+          </div>
+
+          <div class="form-group">
+            <label for="assessmentName"
+              >Assessment Name <span class="required">*</span></label
+            >
+            <input
+              type="text"
+              id="assessmentName"
+              name="assessmentName"
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="developmentFeedback">Development Feedback</label>
+            <textarea
+              id="developmentFeedback"
+              name="developmentFeedback"
+              rows="4"
+            ></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="constructiveFeedback">Constructive Feedback</label>
+            <textarea
+              id="constructiveFeedback"
+              name="constructiveFeedback"
+              rows="4"
+            ></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="marks">Marks (0-100)</label>
+            <input
+              type="number"
+              id="marks"
+              name="marks"
+              min="0"
+              max="100"
+              value="0"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="overallComments">Overall Comments</label>
+            <textarea
+              id="overallComments"
+              name="overallComments"
+              rows="4"
+            ></textarea>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="submitBtn">Submit Assessment</button>
+            <button
+              type="button"
+              id="cancelEditBtn"
+              class="btn-cancel"
+              style="display: none"
+            >
+              Cancel Edit
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Records Display Section -->
+      <section class="records-section">
+        <div class="section-header">
+          <h2>Assessment Records</h2>
+          <div class="controls">
+            <!-- Search Bar -->
+            <div class="search-container">
+              <input
+                type="text"
+                id="searchInput"
+                placeholder="Search by student or assessment name..."
+              />
+              <span class="search-icon">🔍</span>
+            </div>
+
+            <!-- Sort Options -->
+            <div class="sort-container">
+              <label for="sortSelect">Sort by:</label>
+              <select id="sortSelect">
+                <option value="date">Date Added (Newest)</option>
+                <option value="date-oldest">Date Added (Oldest)</option>
+                <option value="studentName">Student Name</option>
+                <option value="marks-high">Marks (High to Low)</option>
+                <option value="marks-low">Marks (Low to High)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Records Table -->
+        <div class="table-container">
+          <table id="recordsTable">
+            <thead>
+              <tr>
+                <th>Student Name</th>
+                <th>Assessment Name</th>
+                <th>Marks</th>
+                <th>Development Feedback</th>
+                <th>Constructive Feedback</th>
+                <th>Overall Comments</th>
+                <th>Date Added</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="recordsTableBody">
+              <!-- Records will be dynamically inserted here -->
+            </tbody>
+          </table>
+          <div id="noRecords" class="no-records" style="display: none">
+            <p>No assessment records found. Add your first assessment above.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- View Details Modal -->
+    <div id="viewModal" class="modal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2>Assessment Details</h2>
+          <button class="modal-close" id="closeModal">&times;</button>
+        </div>
+        <div class="modal-body" id="modalBody">
+          <!-- Details will be dynamically inserted here -->
+        </div>
+        <div class="modal-footer">
+          <button class="btn-close-modal" id="closeModalBtn">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+</html>
