@@ -1,29 +1,36 @@
 // ============================================
 // Student Assessment Record System
-// Using localStorage for data persistence
+// Using Firebase Firestore for cloud database storage
 // ============================================
 
 /*
- * LOCALSTORAGE EXPLANATION:
+ * FIREBASE FIRESTORE EXPLANATION:
  *
- * localStorage is a browser API that allows us to store data locally in the user's browser.
- * Data persists even after the browser is closed and reopened.
+ * Firebase Firestore is a cloud NoSQL database that stores data in collections and documents.
+ * Data is stored in the cloud and can be accessed from anywhere with internet connection.
+ *
+ * Key concepts:
+ * - Collections: Groups of documents (like tables in SQL)
+ * - Documents: Individual records (like rows in SQL)
+ * - Fields: Properties of documents (like columns in SQL)
  *
  * Key methods:
- * - localStorage.setItem(key, value): Stores data as key-value pairs (both must be strings)
- * - localStorage.getItem(key): Retrieves data by key
- * - localStorage.removeItem(key): Removes a specific item
- * - localStorage.clear(): Clears all stored data
+ * - db.collection('name').add(data): Add a new document
+ * - db.collection('name').get(): Get all documents
+ * - db.collection('name').doc(id).get(): Get a specific document
+ * - db.collection('name').doc(id).update(data): Update a document
+ * - db.collection('name').doc(id).delete(): Delete a document
+ * - db.collection('name').onSnapshot(): Real-time updates listener
  *
- * Since localStorage only stores strings, we use JSON.stringify() to convert objects to strings
- * when saving, and JSON.parse() to convert them back to objects when reading.
- *
- * Storage limit: Typically 5-10MB per domain
- * Data persists: Until explicitly cleared or browser data is cleared
+ * Benefits:
+ * - Cloud storage: Data accessible from any device
+ * - Real-time updates: Changes sync automatically
+ * - Scalable: Handles large amounts of data
+ * - Secure: Built-in security rules
  */
 
-// Storage key for assessments
-const STORAGE_KEY = "studentAssessments";
+// Firestore collection name for assessments
+const COLLECTION_NAME = "assessments";
 
 // Track if we're editing a record
 let editingId = null;
@@ -44,100 +51,128 @@ const closeModal = document.getElementById("closeModal");
 const closeModalBtn = document.getElementById("closeModalBtn");
 
 // ============================================
-// LocalStorage Functions
+// Firebase Firestore Functions (Modular SDK)
 // ============================================
 
-/**
- * Get all assessments from localStorage
- * Returns an array of assessment objects
- */
-function getAssessments() {
-  // Get the string from localStorage
-  const data = localStorage.getItem(STORAGE_KEY);
-
-  // If no data exists, return empty array
-  if (!data) {
-    return [];
-  }
-
-  // Parse the JSON string back into an array of objects
-  try {
-    return JSON.parse(data);
-  } catch (error) {
-    console.error("Error parsing assessments:", error);
-    return [];
-  }
-}
-
-/**
- * Save assessments array to localStorage
- * @param {Array} assessments - Array of assessment objects
- */
-function saveAssessments(assessments) {
-  // Convert the array to a JSON string and save it
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(assessments));
-}
-
-/**
- * Add a new assessment to localStorage
- * @param {Object} assessment - Assessment object to add
- */
-function addAssessment(assessment) {
-  const assessments = getAssessments();
-
-  // Add unique ID and timestamp
-  assessment.id = Date.now().toString();
-  assessment.dateAdded = new Date().toISOString();
-
-  // Add to array
-  assessments.push(assessment);
-
-  // Save back to localStorage
-  saveAssessments(assessments);
-
-  return assessment.id;
-}
-
-/**
- * Update an existing assessment in localStorage
- * @param {string} id - ID of assessment to update
- * @param {Object} updatedAssessment - Updated assessment object
- */
-function updateAssessment(id, updatedAssessment) {
-  const assessments = getAssessments();
-
-  // Find the index of the assessment with matching ID
-  const index = assessments.findIndex((a) => a.id === id);
-
-  if (index !== -1) {
-    // Preserve ID and dateAdded, update other fields
-    updatedAssessment.id = id;
-    updatedAssessment.dateAdded = assessments[index].dateAdded;
-
-    // Update the assessment
-    assessments[index] = updatedAssessment;
-
-    // Save back to localStorage
-    saveAssessments(assessments);
-
+// Wait for Firebase to be initialized
+let db, firestoreFunctions;
+function initFirestore() {
+  if (window.firestoreDb && window.firestoreFunctions) {
+    db = window.firestoreDb;
+    firestoreFunctions = window.firestoreFunctions;
     return true;
   }
-
   return false;
 }
 
 /**
- * Delete an assessment from localStorage
- * @param {string} id - ID of assessment to delete
+ * Get all assessments from Firestore
+ * Returns a Promise that resolves to an array of assessment objects
  */
-function deleteAssessment(id) {
-  const assessments = getAssessments();
+async function getAssessments() {
+  try {
+    if (!initFirestore()) {
+      throw new Error("Firestore not initialized yet");
+    }
 
-  // Filter out the assessment with matching ID
-  const filtered = assessments.filter((a) => a.id !== id);
+    const { collection, getDocs } = firestoreFunctions;
+    const assessmentsRef = collection(db, COLLECTION_NAME);
+    const snapshot = await getDocs(assessmentsRef);
+    const assessments = [];
 
-  // Save the filtered array back to localStorage
-  saveAssessments(filtered);
+    snapshot.forEach((doc) => {
+      assessments.push({
+        id: doc.id,
+        ...doc.data(),
+      });
+    });
+
+    return assessments;
+  } catch (error) {
+    console.error("Error getting assessments:", error);
+    alert(
+      "Error loading assessments. Please check your Firebase configuration."
+    );
+    return [];
+  }
+}
+
+/**
+ * Add a new assessment to Firestore
+ * @param {Object} assessment - Assessment object to add
+ * @returns {Promise<string>} - Promise that resolves to the document ID
+ */
+async function addAssessment(assessment) {
+  try {
+    if (!initFirestore()) {
+      throw new Error("Firestore database is not initialized");
+    }
+
+    const { collection, addDoc, serverTimestamp } = firestoreFunctions;
+
+    // Add timestamp
+    assessment.dateAdded = serverTimestamp();
+
+    console.log("Adding assessment to Firestore:", assessment);
+
+    // Add to Firestore
+    const assessmentsRef = collection(db, COLLECTION_NAME);
+    const docRef = await addDoc(assessmentsRef, assessment);
+
+    console.log("Assessment added successfully with ID:", docRef.id);
+    return docRef.id;
+  } catch (error) {
+    console.error("Error adding assessment:", error);
+    console.error("Error code:", error.code);
+    console.error("Error message:", error.message);
+    throw error;
+  }
+}
+
+/**
+ * Update an existing assessment in Firestore
+ * @param {string} id - ID of assessment to update
+ * @param {Object} updatedAssessment - Updated assessment object
+ * @returns {Promise<boolean>} - Promise that resolves to true if successful
+ */
+async function updateAssessment(id, updatedAssessment) {
+  try {
+    if (!initFirestore()) {
+      throw new Error("Firestore database is not initialized");
+    }
+
+    const { doc, updateDoc } = firestoreFunctions;
+
+    // Don't update the dateAdded field when updating
+    delete updatedAssessment.dateAdded;
+
+    const assessmentRef = doc(db, COLLECTION_NAME, id);
+    await updateDoc(assessmentRef, updatedAssessment);
+    return true;
+  } catch (error) {
+    console.error("Error updating assessment:", error);
+    return false;
+  }
+}
+
+/**
+ * Delete an assessment from Firestore
+ * @param {string} id - ID of assessment to delete
+ * @returns {Promise<void>}
+ */
+async function deleteAssessment(id) {
+  try {
+    if (!initFirestore()) {
+      throw new Error("Firestore database is not initialized");
+    }
+
+    const { doc, deleteDoc } = firestoreFunctions;
+    const assessmentRef = doc(db, COLLECTION_NAME, id);
+    await deleteDoc(assessmentRef);
+  } catch (error) {
+    console.error("Error deleting assessment:", error);
+    throw error;
+  }
 }
 
 // ============================================
@@ -146,10 +181,23 @@ function deleteAssessment(id) {
 
 /**
  * Format date for display
- * @param {string} dateString - ISO date string
+ * @param {string|Object} dateValue - ISO date string or Firestore timestamp
  */
-function formatDate(dateString) {
-  const date = new Date(dateString);
+function formatDate(dateValue) {
+  let date;
+
+  // Handle Firestore timestamp
+  if (dateValue && typeof dateValue === "object" && dateValue.toDate) {
+    date = dateValue.toDate();
+  } else if (dateValue && dateValue.seconds) {
+    // Handle Firestore timestamp object with seconds
+    date = new Date(dateValue.seconds * 1000);
+  } else if (dateValue) {
+    date = new Date(dateValue);
+  } else {
+    return "N/A";
+  }
+
   return date.toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
@@ -284,8 +332,12 @@ function populateForm(assessment) {
 /**
  * Handle form submission
  */
-assessmentForm.addEventListener("submit", function (e) {
+assessmentForm.addEventListener("submit", async function (e) {
   e.preventDefault();
+
+  // Disable submit button to prevent double submission
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Saving...";
 
   // Get form values
   const assessment = {
@@ -306,39 +358,75 @@ assessmentForm.addEventListener("submit", function (e) {
     alert(
       "Please fill in all required fields (Student Name and Assessment Name)."
     );
+    submitBtn.disabled = false;
+    submitBtn.textContent = editingId
+      ? "Update Assessment"
+      : "Submit Assessment";
     return;
   }
 
   // Validate marks range
   if (assessment.marks < 0 || assessment.marks > 100) {
     alert("Marks must be between 0 and 100.");
+    submitBtn.disabled = false;
+    submitBtn.textContent = editingId
+      ? "Update Assessment"
+      : "Submit Assessment";
     return;
   }
 
-  // If editing, update existing record
-  if (editingId) {
-    if (updateAssessment(editingId, assessment)) {
-      alert("Assessment updated successfully!");
-      clearForm();
-      loadAndDisplayAssessments();
+  try {
+    // If editing, update existing record
+    if (editingId) {
+      const success = await updateAssessment(editingId, assessment);
+      if (success) {
+        alert("Assessment updated successfully!");
+        clearForm();
+        await loadAndDisplayAssessments();
+      } else {
+        alert("Error updating assessment. Please try again.");
+      }
     } else {
-      alert("Error updating assessment.");
+      // Add new record
+      const docId = await addAssessment(assessment);
+      console.log("Assessment saved with document ID:", docId);
+      alert("Assessment added successfully!");
+      clearForm();
+      await loadAndDisplayAssessments();
     }
-  } else {
-    // Add new record
-    addAssessment(assessment);
-    alert("Assessment added successfully!");
-    clearForm();
-    loadAndDisplayAssessments();
+  } catch (error) {
+    console.error("Error saving assessment:", error);
+    console.error("Full error details:", error);
+
+    // Provide more specific error messages
+    let errorMessage = "Error saving assessment. ";
+    if (error.code === "permission-denied") {
+      errorMessage +=
+        "Permission denied. Please check your Firestore security rules.";
+    } else if (error.code === "unavailable") {
+      errorMessage +=
+        "Firestore is unavailable. Please check your internet connection.";
+    } else if (error.message) {
+      errorMessage += error.message;
+    } else {
+      errorMessage += "Please check your Firebase configuration and try again.";
+    }
+
+    alert(errorMessage);
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = editingId
+      ? "Update Assessment"
+      : "Submit Assessment";
   }
 });
 
 /**
  * Cancel edit mode
  */
-cancelEditBtn.addEventListener("click", function () {
+cancelEditBtn.addEventListener("click", async function () {
   clearForm();
-  loadAndDisplayAssessments();
+  await loadAndDisplayAssessments();
 });
 
 // ============================================
@@ -349,15 +437,20 @@ cancelEditBtn.addEventListener("click", function () {
  * Edit an assessment (called from table button)
  * @param {string} id - ID of assessment to edit
  */
-function editAssessment(id) {
-  const assessments = getAssessments();
-  const assessment = assessments.find((a) => a.id === id);
+async function editAssessment(id) {
+  try {
+    const assessments = await getAssessments();
+    const assessment = assessments.find((a) => a.id === id);
 
-  if (assessment) {
-    editingId = id;
-    populateForm(assessment);
-    submitBtn.textContent = "Update Assessment";
-    cancelEditBtn.style.display = "inline-block";
+    if (assessment) {
+      editingId = id;
+      populateForm(assessment);
+      submitBtn.textContent = "Update Assessment";
+      cancelEditBtn.style.display = "inline-block";
+    }
+  } catch (error) {
+    console.error("Error loading assessment for editing:", error);
+    alert("Error loading assessment. Please try again.");
   }
 }
 
@@ -365,14 +458,19 @@ function editAssessment(id) {
  * Delete an assessment (called from table button)
  * @param {string} id - ID of assessment to delete
  */
-function deleteAssessmentById(id) {
+async function deleteAssessmentById(id) {
   if (confirm("Are you sure you want to delete this assessment record?")) {
-    deleteAssessment(id);
-    loadAndDisplayAssessments();
+    try {
+      await deleteAssessment(id);
+      await loadAndDisplayAssessments();
 
-    // If we were editing this record, clear the form
-    if (editingId === id) {
-      clearForm();
+      // If we were editing this record, clear the form
+      if (editingId === id) {
+        clearForm();
+      }
+    } catch (error) {
+      console.error("Error deleting assessment:", error);
+      alert("Error deleting assessment. Please try again.");
     }
   }
 }
@@ -381,13 +479,18 @@ function deleteAssessmentById(id) {
  * View assessment details in modal (called from table button)
  * @param {string} id - ID of assessment to view
  */
-function viewAssessment(id) {
-  const assessments = getAssessments();
-  const assessment = assessments.find((a) => a.id === id);
+async function viewAssessment(id) {
+  try {
+    const assessments = await getAssessments();
+    const assessment = assessments.find((a) => a.id === id);
 
-  if (assessment) {
-    displayAssessmentDetails(assessment);
-    openModal();
+    if (assessment) {
+      displayAssessmentDetails(assessment);
+      openModal();
+    }
+  } catch (error) {
+    console.error("Error loading assessment for viewing:", error);
+    alert("Error loading assessment. Please try again.");
   }
 }
 
@@ -512,13 +615,21 @@ function sortAssessments(assessments, sortBy) {
       break;
 
     case "date-oldest":
-      sorted.sort((a, b) => new Date(a.dateAdded) - new Date(b.dateAdded));
+      sorted.sort((a, b) => {
+        const dateA = getDateValue(a.dateAdded);
+        const dateB = getDateValue(b.dateAdded);
+        return dateA - dateB;
+      });
       break;
 
     case "date":
     default:
       // Newest first (default)
-      sorted.sort((a, b) => new Date(b.dateAdded) - new Date(a.dateAdded));
+      sorted.sort((a, b) => {
+        const dateA = getDateValue(a.dateAdded);
+        const dateB = getDateValue(b.dateAdded);
+        return dateB - dateA;
+      });
       break;
   }
 
@@ -526,22 +637,51 @@ function sortAssessments(assessments, sortBy) {
 }
 
 /**
+ * Helper function to get date value from Firestore timestamp or string
+ * @param {string|Object} dateValue - Date value
+ * @returns {number} - Timestamp in milliseconds
+ */
+function getDateValue(dateValue) {
+  if (!dateValue) return 0;
+
+  // Handle Firestore timestamp
+  if (typeof dateValue === "object" && dateValue.toDate) {
+    return dateValue.toDate().getTime();
+  } else if (dateValue.seconds) {
+    // Handle Firestore timestamp object with seconds
+    return dateValue.seconds * 1000;
+  } else {
+    return new Date(dateValue).getTime();
+  }
+}
+
+/**
  * Load assessments, apply filters/sorts, and display
  */
-function loadAndDisplayAssessments() {
-  // Get all assessments from localStorage
-  let assessments = getAssessments();
+async function loadAndDisplayAssessments() {
+  try {
+    // Show loading state
+    recordsTableBody.innerHTML =
+      '<tr><td colspan="8" style="text-align: center; padding: 20px;">Loading...</td></tr>';
 
-  // Apply search filter
-  const searchQuery = searchInput.value.trim();
-  assessments = filterAssessments(assessments, searchQuery);
+    // Get all assessments from Firestore
+    let assessments = await getAssessments();
 
-  // Apply sort
-  const sortBy = sortSelect.value;
-  assessments = sortAssessments(assessments, sortBy);
+    // Apply search filter
+    const searchQuery = searchInput.value.trim();
+    assessments = filterAssessments(assessments, searchQuery);
 
-  // Display the filtered and sorted assessments
-  displayAssessments(assessments);
+    // Apply sort
+    const sortBy = sortSelect.value;
+    assessments = sortAssessments(assessments, sortBy);
+
+    // Display the filtered and sorted assessments
+    displayAssessments(assessments);
+  } catch (error) {
+    console.error("Error loading assessments:", error);
+    recordsTableBody.innerHTML =
+      '<tr><td colspan="8" style="text-align: center; padding: 20px; color: #dc3545;">Error loading assessments. Please check your Firebase configuration.</td></tr>';
+  }
 }
 
 // ============================================
@@ -549,10 +689,14 @@ function loadAndDisplayAssessments() {
 // ============================================
 
 // Search input listener
-searchInput.addEventListener("input", loadAndDisplayAssessments);
+searchInput.addEventListener("input", () => {
+  loadAndDisplayAssessments();
+});
 
 // Sort select listener
-sortSelect.addEventListener("change", loadAndDisplayAssessments);
+sortSelect.addEventListener("change", () => {
+  loadAndDisplayAssessments();
+});
 
 // Modal close listeners
 if (closeModal) {
@@ -582,7 +726,31 @@ document.addEventListener("keydown", function (e) {
 // Initialize on Page Load
 // ============================================
 
+// Export functions to window for onclick handlers (since we're using ES6 modules)
+window.viewAssessment = viewAssessment;
+window.editAssessment = editAssessment;
+window.deleteAssessmentById = deleteAssessmentById;
+
 // Load and display assessments when page loads
-document.addEventListener("DOMContentLoaded", function () {
-  loadAndDisplayAssessments();
+document.addEventListener("DOMContentLoaded", async function () {
+  // Wait for Firebase modules to load
+  let attempts = 0;
+  const maxAttempts = 50; // 5 seconds total
+
+  while (!initFirestore() && attempts < maxAttempts) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    attempts++;
+  }
+
+  if (!initFirestore()) {
+    console.error(
+      "Firestore is not initialized. Please check your firebase-config.js file."
+    );
+    recordsTableBody.innerHTML =
+      '<tr><td colspan="8" style="text-align: center; padding: 20px; color: #dc3545;">Firestore not configured. Please check the browser console for errors.</td></tr>';
+    return;
+  }
+
+  console.log("Loading assessments from Firestore...");
+  await loadAndDisplayAssessments();
 });
